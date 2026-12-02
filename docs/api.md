@@ -38,7 +38,7 @@ The package is ESM only and requires Node.js 22.20 or later.
 | `detectAgents(options?)`        | Agents installed on this machine or in `cwd`, limited by `config.agents`.        |
 | `resolveSource(source, opts?)`  | Fetch a source and list its skills without installing. Returns a `SkillSource`.  |
 | `installSkills(source, opts?)`  | Install skills from a source string or a `SkillSource`.                          |
-| `listSkills(options?)`          | Skills installed in the project, globally, or both, with their lock-file source. |
+| `listSkills(options?)`          | Project and global skills with `status`, `targets`, `lock` and `metadata`.       |
 | `removeSkills(names, options?)` | Remove skills by name (or lock source; `*` for all lock-tracked skills).         |
 | `searchSkills(query, options?)` | Search skills.sh like `skills find`. Hits have `source`, `match` and `installs`. |
 | `version`                       | The installed package version.                                                   |
@@ -120,7 +120,7 @@ and `-`), or when two skills would end up with the same name
   different directories, and copied otherwise.
 - **Lock files.** Installs and removals update `skills-lock.json` (project) or
   the global lock unless `lockfile: false`, so `skills update` and
-  `skills experimental_install` keep working. `listSkills()` returns both
+  `skills install` keep working. `listSkills()` returns both
   absolute paths as `lockFiles.project` and `lockFiles.global`, even if a file
   does not exist or its scope is excluded from the listing.
 - **Strict installs.** `duplicates: 'error'` refuses selected skills whose
