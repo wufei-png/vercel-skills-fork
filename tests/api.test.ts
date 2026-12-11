@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -647,6 +648,59 @@ describe('symlinks', () => {
 });
 
 describe('git sources', { timeout: 30000 }, () => {
+  it('honors install:start cancellation and releases only owned sources', async () => {
+    const { url } = gitRepo(source);
+    const clones = join(root, 'clones');
+    mkdirSync(clones);
+    vi.stubEnv('TMPDIR', clones);
+    vi.stubEnv('TMP', clones);
+    vi.stubEnv('TEMP', clones);
+
+    const options = { cwd, skills: ['alpha'], agents: ['universal'] };
+    const lockPath = join(cwd, 'skills-lock.json');
+
+    async function abortAtInstallStart(input: Parameters<Api['installSkills']>[0]) {
+      const controller = new AbortController();
+      const reason = new Error('Install cancelled');
+      const progress: string[] = [];
+      await expect(
+        api.installSkills(input, {
+          ...options,
+          signal: controller.signal,
+          onProgress(event) {
+            progress.push(event.type);
+            if (event.type === 'install:start') {
+              expect(readdirSync(clones)).toHaveLength(1);
+              controller.abort(reason);
+            }
+          },
+        })
+      ).rejects.toBe(reason);
+      expect(progress).not.toContain('install:done');
+      expect(existsSync(join(cwd, '.agents'))).toBe(false);
+      expect(existsSync(lockPath)).toBe(false);
+    }
+
+    try {
+      await abortAtInstallStart(url);
+      expect(readdirSync(clones)).toEqual([]);
+
+      const handle = await api.resolveSource(url, { cwd });
+      try {
+        await abortAtInstallStart(handle);
+        const result = await api.installSkills(handle, options);
+        expect(result.installed.map((target) => target.skill)).toEqual(['alpha']);
+        expect(existsSync(join(cwd, '.agents', 'skills', 'alpha', 'SKILL.md'))).toBe(true);
+        expect(JSON.parse(readFileSync(lockPath, 'utf-8')).skills).toHaveProperty('alpha');
+      } finally {
+        await handle.dispose();
+      }
+      expect(readdirSync(clones)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('classifies fetch failures and keeps the original error', async () => {
     const repo = gitRepo(source);
     await expectCode(
