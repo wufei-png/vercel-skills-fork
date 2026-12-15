@@ -1091,7 +1091,7 @@ export function projectPlacement(
   };
 }
 
-type ProjectLockVia = string | ((installedName: string) => string | undefined);
+type ResolveVia = (installedName: string) => string | undefined;
 
 /**
  * Install a fetched source at project scope into `agents` and record the
@@ -1103,7 +1103,7 @@ export async function installFromSource(
   options: {
     skills: string[];
     agents: AgentType[];
-    via?: ProjectLockVia;
+    resolveVia?: ResolveVia;
     select?: (skills: Skill[]) => Promise<Skill[]>;
     frozenLock?: LocalSkillLockFile;
     /** Copy into each agent dir instead of symlinking, and keep that in the lock. */
@@ -1145,7 +1145,7 @@ export async function installFromSource(
       });
       if (changes.length > 0) result.error = frozenLockfileError(changes);
     } else {
-      await recordProjectLock(fetched, outcome.installed, options.via, { installMode });
+      await recordProjectLock(fetched, outcome.installed, options.resolveVia, { installMode });
     }
   } catch (error) {
     result.error = errorMessage(error);
@@ -1174,7 +1174,7 @@ export function createLockWriteFailureHandler(lockPath: string): LockWriteFailur
 export async function recordProjectLock(
   { parsed, resolved }: FetchedSource,
   installed: InstalledSkill[],
-  ownership?: ProjectLockVia,
+  resolveVia?: ResolveVia,
   options: {
     cwd?: string;
     installMode?: 'copy';
@@ -1205,7 +1205,7 @@ export async function recordProjectLock(
         resolved.blobResult !== null
       );
     }
-    const via = typeof ownership === 'function' ? ownership(skill.name) : ownership;
+    const via = resolveVia?.(skill.name);
     lockEntries.push({
       name: skill.name,
       entry: {
