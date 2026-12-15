@@ -302,6 +302,7 @@ export async function runInstallFromLock(
       // Install each found skill under every name the lock has it as
       ...(hasRenamedSkill && { select: selectRenamedSkills }),
       agents: targetAgents,
+      via: (name) => lock.skills[name]?.via,
       ...(group.copy && { installMode: 'copy' as const }),
       ...(frozen && { frozenLock: lock }),
     });

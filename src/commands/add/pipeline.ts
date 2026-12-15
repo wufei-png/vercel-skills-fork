@@ -1091,6 +1091,8 @@ export function projectPlacement(
   };
 }
 
+type ProjectLockVia = string | ((installedName: string) => string | undefined);
+
 /**
  * Install a fetched source at project scope into `agents` and record the
  * project lock (with `via` when given). With `frozenLock`, every skill must
@@ -1101,7 +1103,7 @@ export async function installFromSource(
   options: {
     skills: string[];
     agents: AgentType[];
-    via?: string;
+    via?: ProjectLockVia;
     select?: (skills: Skill[]) => Promise<Skill[]>;
     frozenLock?: LocalSkillLockFile;
     /** Copy into each agent dir instead of symlinking, and keep that in the lock. */
@@ -1172,7 +1174,7 @@ export function createLockWriteFailureHandler(lockPath: string): LockWriteFailur
 export async function recordProjectLock(
   { parsed, resolved }: FetchedSource,
   installed: InstalledSkill[],
-  via?: string,
+  ownership?: ProjectLockVia,
   options: {
     cwd?: string;
     installMode?: 'copy';
@@ -1203,6 +1205,7 @@ export async function recordProjectLock(
         resolved.blobResult !== null
       );
     }
+    const via = typeof ownership === 'function' ? ownership(skill.name) : ownership;
     lockEntries.push({
       name: skill.name,
       entry: {
