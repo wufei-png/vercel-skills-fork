@@ -188,17 +188,16 @@ async function runSearchPrompt(initialQuery = '', owner?: string): Promise<Searc
       }
       if (key.name === 'backspace') {
         if (query.length > 0) {
-          query = query.slice(0, -1);
+          query = query.replace(/.$/u, '');
           triggerSearch(query);
         }
         return;
       }
       if (
-        key.sequence?.length === 1 &&
+        key.sequence &&
         !key.ctrl &&
         !key.meta &&
-        key.sequence >= ' ' &&
-        key.sequence <= '~'
+        !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(key.sequence)
       ) {
         query += key.sequence;
         triggerSearch(query);
