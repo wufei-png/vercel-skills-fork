@@ -2,8 +2,18 @@ import { PassThrough } from 'node:stream';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as detectAgent from '../agents/detect.ts';
-import * as add from './add/add.ts';
 import { parseFindOptions, runFind, searchSkills, searchSkillsAPI } from './find.ts';
+
+function mockTerminal() {
+  vi.useFakeTimers();
+  vi.spyOn(detectAgent, 'isRunningInAgent').mockResolvedValue(false);
+  const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: vi.fn() });
+  vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as unknown as typeof process.stdin);
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubEnv('DISABLE_TELEMETRY', '1');
+  return { stdin, write, log };
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,14 +23,7 @@ afterEach(() => {
 });
 
 function setupPrompt() {
-  vi.useFakeTimers();
-  vi.spyOn(detectAgent, 'isRunningInAgent').mockResolvedValue(false);
-  vi.spyOn(add, 'runAdd').mockResolvedValue(undefined);
-  const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: vi.fn() });
-  vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as unknown as typeof process.stdin);
-  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-  vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.stubEnv('DISABLE_TELEMETRY', '1');
+  const { stdin, write } = mockTerminal();
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
     json: async () => ({
