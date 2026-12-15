@@ -58,12 +58,17 @@ export function parseFindOptions(args: string[]): ParseFindOptionsResult {
   return { query: positionals.join(' '), options, errors };
 }
 
-export function searchSkillsAPI(query: string, owner?: string): Promise<SearchSkill[]> {
-  return fetchSearchMatches(query, owner).catch(() => []);
+export function searchSkillsAPI(
+  query: string,
+  owner?: string,
+  signal?: AbortSignal
+): Promise<SearchSkill[]> {
+  if (signal?.aborted) return Promise.resolve([]);
+  return fetchSearchMatches(query, owner, signal).catch(() => []);
 }
 
-export function searchSkills(query: string, owner?: string) {
-  return searchRankedSkills(query, (term) => searchSkillsAPI(term, owner));
+export function searchSkills(query: string, owner?: string, signal?: AbortSignal) {
+  return searchRankedSkills(query, (term) => searchSkillsAPI(term, owner, signal));
 }
 
 const HIDE_CURSOR = '\x1b[?25l';
@@ -74,6 +79,8 @@ const moveToColumn = (column: number) => `\x1b[${column}G`;
 
 // Custom fzf-style search prompt using raw readline
 async function runSearchPrompt(initialQuery = '', owner?: string): Promise<SearchSkill | null> {
+  const controller = new AbortController();
+  const { signal } = controller;
   let results: SearchSkill[] = [];
   let selectedIndex = 0;
   let query = initialQuery;
@@ -140,16 +147,18 @@ async function runSearchPrompt(initialQuery = '', owner?: string): Promise<Searc
     // (2 chars: 250ms, 3 chars: 200ms, 4+ chars: 150ms).
     const debounceMs = Math.max(150, 350 - nextQuery.length * 50);
     debounceTimer = setTimeout(async () => {
+      debounceTimer = null;
       try {
-        results = (await searchSkills(nextQuery, owner)).skills;
+        const response = await searchSkills(nextQuery, owner, signal);
+        if (signal.aborted) return;
+        results = response.skills;
         selectedIndex = 0;
       } catch {
+        if (signal.aborted) return;
         results = [];
-      } finally {
-        loading = false;
-        debounceTimer = null;
-        render();
       }
+      loading = false;
+      render();
     }, debounceMs);
   }
 
@@ -158,6 +167,8 @@ async function runSearchPrompt(initialQuery = '', owner?: string): Promise<Searc
 
   return new Promise((resolve) => {
     function finish(selected: SearchSkill | null): void {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      controller.abort();
       stdin.removeListener('keypress', handleKeypress);
       if (stdin.isTTY) stdin.setRawMode(false);
       stdout.write(SHOW_CURSOR);
