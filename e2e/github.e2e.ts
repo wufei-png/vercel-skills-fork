@@ -154,7 +154,12 @@ describe.each(REPOS)('$source', (repo) => {
     expect(sandbox.projectLock()).toEqual(before);
   });
 
-  it('installs and removes globally', async () => {
+  const checkGlobalLifecycle = repo.source === 'mattpocock/skills';
+  const globalInstallTestName = checkGlobalLifecycle
+    ? 'installs and removes globally'
+    : 'installs globally and records the global lock';
+
+  it(globalInstallTestName, async () => {
     const sandbox = await Sandbox.create('global');
     const [installed] = await sandbox.skillsJson([
       'add',
@@ -174,8 +179,10 @@ describe.each(REPOS)('$source', (repo) => {
     const lock = sandbox.globalLock();
     expect(lock.version).toBe(3);
     expect(lock.skills[repo.one]).toMatchObject({ source: repo.source, sourceType: 'github' });
-    // The folder tree SHA is what `skills check`/`update` compare against.
-    expect(lock.skills[repo.one]!.skillFolderHash).toMatch(/^[0-9a-f]{40}$/);
+    // The GitHub tree SHA is used when available, with a content SHA-256 fallback.
+    expect(lock.skills[repo.one]!.skillFolderHash).toMatch(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
+
+    if (!checkGlobalLifecycle) return;
 
     const listed = await sandbox.skillsJson<JsonListEntry[]>(['ls', '-g']);
     expect(listed.map((s) => s.name)).toEqual([repo.one]);

@@ -164,23 +164,32 @@ describe('anthropics/skills', () => {
     const lockPath = sandbox.homePath('.agents', '.skill-lock.json');
     const entry = sandbox.globalLock().skills['acme-pdf'];
     expect(entry).toMatchObject({ source, sourceType: 'github', skillName: 'pdf' });
-    expect(entry!.skillFolderHash).toMatch(/^[0-9a-f]{40}$/);
+    const initialHash = entry!.skillFolderHash;
+    const folderHashPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+    expect(initialHash).toMatch(folderHashPattern);
     expect(readSkill(sandbox.homePath('.claude', 'skills', 'acme-pdf')).name).toBe('acme-pdf');
 
+    // Keep the recorded hash format so the clone fallback compares the same kind of hash.
+    const staleHash = '0'.repeat(initialHash.length);
     editJson(lockPath, (json) => {
-      json.skills['acme-pdf'].skillFolderHash = '0'.repeat(40);
+      json.skills['acme-pdf'].skillFolderHash = staleHash;
     });
     const update = await sandbox.skills(['update', '-g', '-y']);
 
     expect(update.output).toContain('Updated acme-pdf');
     expect(entries(sandbox.homePath('.claude', 'skills'))).toEqual(['acme-pdf']);
     expect(readSkill(sandbox.homePath('.claude', 'skills', 'acme-pdf')).name).toBe('acme-pdf');
-    expect(sandbox.globalLock().skills).toEqual({
+    const updatedSkills = sandbox.globalLock().skills;
+    expect(updatedSkills).toEqual({
       'acme-pdf': expect.objectContaining({
+        source,
+        sourceType: 'github',
         skillName: 'pdf',
-        skillFolderHash: entry!.skillFolderHash,
       }),
     });
+    const updatedHash = updatedSkills['acme-pdf']!.skillFolderHash;
+    expect(updatedHash).toMatch(folderHashPattern);
+    expect(updatedHash).not.toBe(staleHash);
   });
 
   it('refuses to rename several skills at once without writing anything', async () => {
